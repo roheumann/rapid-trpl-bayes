@@ -45,9 +45,9 @@ class _Prior:                       # minimal prior: 3 free parameters, no Et (d
     lo, hi = np.array([12.0, -12.0, -12.0]), np.array([18.0, -4.0, -4.0])
     Eg, kT, Nc, n_traps = 1.6, 0.025852, 2e18, 1
 
-    def in_support(self, th):
+    def in_support(self, th, tol=0.0):
         th = np.atleast_2d(th)
-        return np.all((th >= self.lo) & (th <= self.hi), axis=1)
+        return np.all((th >= self.lo - tol) & (th <= self.hi + tol), axis=1)
 
 
 class _LP:                          # Gaussian "MSE" around a centre
@@ -78,3 +78,14 @@ def test_rel_drop_is_zero_at_the_best_fit_and_in_unit_interval():
         assert np.all((d >= 0) & (d <= 1))
         fin = np.isfinite(p["log10_rel"])
         np.testing.assert_allclose(d[fin], 1 - 10 ** p["log10_rel"][fin], atol=1e-12)
+
+
+def test_window_zooms_one_axis_around_the_best_fit():
+    th = np.array([16.0, -8.0, -7.0])
+    S = slices.run_slices(_LP(), _Prior(), th, n=21, sigma_base={"trpl": 0.03}, window={"log10_taun_1": (-9.0, -7.0)})
+    ax = np.asarray(S["axes"]["log10_taun_1"])
+    assert len(ax) == 21 and ax.min() == pytest.approx(-9.0) and ax.max() == pytest.approx(-7.0)
+    assert ax[S["anchor_idx"]["log10_taun_1"]] == pytest.approx(-8.0)                 # best fit stays a node
+    assert np.ptp(S["axes"]["log10_Nt_1"]) == pytest.approx(6.0)                       # other axes: full prior
+    with pytest.raises(ValueError):                                                      # window must hold the centre
+        slices.run_slices(_LP(), _Prior(), th, n=21, sigma_base={"trpl": 0.03}, window={"log10_taun_1": (-6.0, -5.0)})

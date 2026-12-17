@@ -62,6 +62,10 @@ def main():
     ap.add_argument("--mode", choices=["trpl", "sspl", "joint"], default=None,
                     help="likelihood mode of the slices (default: the run's); centre = best_per_mode[mode] of 6_best_fit.json")
     ap.add_argument("--out-tag", default="slices_paper", help="output folder inside the run")
+    ap.add_argument("--no-t8", action="store_true", help="never add the sliced-grid row to the run's T8 timing table")
+    ap.add_argument("--window", action="append", default=[], metavar="KEY=LO:HI",
+                    help="axis range of one parameter in decades (repeatable), e.g. log10_n1_1=15.5:17.0; the n points "
+                         "cover only this range (30/11/2026: zoomed slice of a narrow ridge)")
     ap.add_argument("--center", choices=["best_fit", "truth"], default="best_fit",
                     help="parameter set the 2D slices go through (truth: the true parameters of a synthetic run; 20/10/2026)")
     args = ap.parse_args()
@@ -121,8 +125,11 @@ def main():
         raise SystemExit("--center truth needs true_params in the config of the run")
     theta_center = truth if args.center == "truth" else theta_best
     print(f"slices through the {args.center.replace('_', ' ')}")
+    win = {w.split("=")[0]: tuple(float(v) for v in w.split("=")[1].split(":")) for w in args.window}
+    if win:
+        print("zoom window (decades):", win)
     S, t_sl = timeit_call(slices.run_slices, lp, prior, theta_center, n=args.n, sigma_base=sig_base, add_mse_min=add_mse_min,
-                          repeats=args.repeats, warmup=1, label=f"sliced grid ({args.n}^2 per pair)")
+                          window=win or None, repeats=args.repeats, warmup=1, label=f"sliced grid ({args.n}^2 per pair)")
     print(t_sl, f"| {S['n_evals']:,} evaluations | sigma {json.dumps(S['sigma'])}")
     sp = ce.physical_corner_spec(prior, theta_best, truth, start)
     keys = sp["keys"]
@@ -205,7 +212,7 @@ def main():
         f.attrs.update({"schema_version": 1, "run_in": str(run), "mode": mode, "n_traps": prior.n_traps,
                         "created": pd.Timestamp.now().isoformat(), "config_json": json.dumps(cfg),
                         "method": "sliced grid of the original submission (2-D slices through the best fit)",
-                        "sigma_json": json.dumps(S["sigma"]), "n_per_axis": args.n,
+                        "sigma_json": json.dumps(S["sigma"]), "n_per_axis": args.n, "window_json": json.dumps(win),
                         "qfls_calibration": ("physical: data and NN on the network's q_max(theta) (axis head), ODE "
                                              "kT ln(np/ni^2)" if window else "nominal: 2 Vt ln(n_pulse/n_i) + Vt ln(PL/PL0)")})
         g = f.create_group("corner/physical")
@@ -326,7 +333,7 @@ def main():
     report.save_json(summary, out / "summary.json")
     pd.DataFrame([t_sl.as_dict() | {"n_evals": S["n_evals"], "note": f"{len(S['panels'])} slices of {args.n}^2 points"}]).to_csv(
         out / "timing.csv", index=False)
-    if (run / "11_T8_timing_table.csv").exists() and not other_mode:
+    if (run / "11_T8_timing_table.csv").exists() and not other_mode and not win and not args.no_t8:     # a zoom window is not the paper grid
         t8 = bm.update_t8(run, slices_dir=out)
         print("T8:", t8.step.iloc[-1], "|", t8.nn_workflow.iloc[-1])
 

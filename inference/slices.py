@@ -40,7 +40,8 @@ def anchored_axis(lo: float, hi: float, n: int, anchor: float):
     return anchor + step * (np.arange(n) - idx), idx
 
 
-def run_slices(log_post, prior, theta_best, n: int = 100, sigma_base: dict | None = None, add_mse_min: bool = True):
+def run_slices(log_post, prior, theta_best, n: int = 100, sigma_base: dict | None = None, add_mse_min: bool = True,
+               window: dict | None = None):
     """
     2-D slices through theta_best for every pair of free parameters (decade coordinates, see cylinder.DecadeMap).
 
@@ -48,6 +49,9 @@ def run_slices(log_post, prior, theta_best, n: int = 100, sigma_base: dict | Non
     sigma_base : base sigma per term {'trpl': .., 'sspl': ..} (paper: bayesian.sigma_trpl / sigma_sspl)
     add_mse_min: paper convention sigma_eff = sqrt(sigma_base^2 + MSE_min over the slice points); False = sigma_base
                  as it is (runs with sigma_rule 'model_plus_nn': sigma = sqrt(sigma_model^2 + sigma_nn^2))
+    window     : {key: (lo, hi)} in decade coordinates: the axis of that parameter covers only this range (clipped to the
+                 prior), n points as before, so a narrow posterior ridge is resolved (30/11/2026, Robin: the 85:15
+                 n1 - tau_p slice at the N_eff sigma fell from 0 to > 99 % within one cell of the full-prior grid)
     Returns dict(keys, axes {key: values}, anchor_idx, panels {(kx, ky): dict(x, y, logL (ny, nx), prob, log10_rel)},
                  sigma (per term: base, mse_min, eff), n_evals, time_s, logL_ref).
     """
@@ -59,7 +63,12 @@ def run_slices(log_post, prior, theta_best, n: int = 100, sigma_base: dict | Non
     xlo, xhi = dmap.to_x(prior.lo[None])[0], dmap.to_x(prior.hi[None])[0]
     axes, anchor = {}, {}
     for i, k in enumerate(keys):
-        axes[k], anchor[k] = anchored_axis(min(xlo[i], xhi[i]), max(xlo[i], xhi[i]), n, x_best[i])
+        lo, hi = min(xlo[i], xhi[i]), max(xlo[i], xhi[i])
+        if window and k in window:
+            lo, hi = max(lo, float(window[k][0])), min(hi, float(window[k][1]))
+            if not lo <= x_best[i] <= hi:
+                raise ValueError(f"window of {k} ({lo:g} .. {hi:g}) does not contain the slice centre {x_best[i]:g}")
+        axes[k], anchor[k] = anchored_axis(lo, hi, n, x_best[i])
 
     blocks, X_all = [], []
     for i, j in combinations(range(len(keys)), 2):

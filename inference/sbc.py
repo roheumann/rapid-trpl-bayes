@@ -150,6 +150,15 @@ def run_sbc(surrogate, prior, qfls, sigma: float, n_datasets: int = 100, chains_
                      names=list(prior.display_keys), diagnostics=pd.DataFrame(diag_rows), info=info)
 
 
+def clip_top(qfls, npulse: float, constants: dict, Eg: float, eps: float = 1e-9) -> np.ndarray:
+    """The tr-PL points with the top one(s) kept 1 neV below the QFLS at t = 0, 2 Vt ln(n_pulse/n_i), where every
+    simulated curve starts (25/11/2026: the topmost raw point sits exactly there and, after single-precision rounding,
+    could lie a hair above the curve start -> NaN for every draw -> nothing covered)."""
+    q = np.asarray(qfls, np.float64).copy()
+    ni = np.sqrt(constants["Nc"] * constants["Nv"]) * np.exp(-Eg / (2.0 * constants["Vt"]))
+    return np.minimum(q, 2.0 * constants["Vt"] * np.log(npulse / ni) - eps)
+
+
 class OdeTrplData:
     """
     Noise-free tr-PL data from the legacy rate equations for every tr-PL term of a LogPosterior (SBC variant B).
@@ -163,7 +172,8 @@ class OdeTrplData:
 
     def __init__(self, log_post, prior, constants: dict, T: float = 300.0, n_jobs: int = 8):
         from .ode_likelihood import OdeLogPosterior
-        self.olps = [OdeLogPosterior(prior, "trpl", constants, t.surrogate.npulse, T, t.surrogate.qfls_used,
+        self.olps = [OdeLogPosterior(prior, "trpl", constants, t.surrogate.npulse, T,
+                                     clip_top(t.surrogate.qfls_used, t.surrogate.npulse, constants, prior.Eg),
                                      n_jobs=n_jobs) for t in log_post.trpl_terms]
         self.n_jobs, self.T = int(n_jobs), float(T)
         self.n_solves, self.n_calls = 0, 0
@@ -186,6 +196,91 @@ class OdeTrplData:
                 "n_solves": self.n_solves, "n_calls": self.n_calls, "n_jobs": self.n_jobs,
                 "time_ode_s": float(sum(o.time_ode_s for o in self.olps)),
                 "npulse_cm3": [float(o.npulse) for o in self.olps], "T_K": self.T}
+
+
+def _dd_row(phys: dict, qfls, npulse: float, alpha: float, d_cm: float, mu: float, Eg: float, constants: dict,
+            T: float, nx: int, pl_alpha_file=None):
+    """One drift-diffusion solve (model-error-analysis/dd_model.py) -> log10 tau_diff at the qfls points on the
+    nominal QFLS axis (NaN where the curve does not reach a point, or if the solve fails)."""
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "model-error-analysis"))
+    import dd_model
+    try:
+        res = dd_model.simulate_dd(phys["Et"], phys["Nt"], phys["taun"], phys["taup"], phys["krad"], npulse, alpha,
+                                   d=d_cm, mu=mu, Eg=Eg, Nc=constants["Nc"], Nv=constants["Nv"], T=T, nx=nx,
+                                   **({} if pl_alpha_file is None else
+                                      {"alpha_file": pl_alpha_file, "E_grid": np.loadtxt(pl_alpha_file)[:, 0]}))
+        cap = float(constants.get("PL_DECAY_MAGNITUDE", 12.0))
+        return np.asarray(dd_model.log10_tau_on_qfls(res, qfls, pl_decay_magnitude=cap, vt=constants["Vt"]), float)
+    except Exception:                                    # noqa: BLE001  (failed solve -> redrawn like an uncovered curve)
+        return np.full(len(qfls), np.nan)
+
+
+class DdTrplData:
+    """
+    Noise-free tr-PL data from the 1D drift-diffusion model (model-error-analysis/dd_model.py, port of the MATLAB
+    mobility model) for every tr-PL term of a LogPosterior (SBC variant C, 25/11/2026).
+
+    Same interface as ``OdeTrplData``: ``theta (B, D) -> [log10 tau (B, n_k) per tr-PL term]`` at the used points on
+    the NOMINAL QFLS axis 2 Vt ln(n_pulse/n_i) + Vt ln(PL/PL_max) (as the data and the sigma_model comparison), NaN
+    where the curve does not reach a point -> redrawn.  Physics of the run (E_g, k_rad, n_pulse, N_C, N_V, T) plus the
+    film thickness ``d_cm``, the absorption coefficient ``alpha`` of the exp(-alpha x) start profile and the mobility
+    ``mu``; zero surface recombination.  Every computed curve is cached by theta (``curves_for``), e.g. for
+    sigma_model(theta) = RMS(DD - 0D) at the final theta_true.
+    """
+
+    def __init__(self, log_post, prior, constants: dict, Eg: float, alpha: float, d_cm: float, mu: float = 1.0,
+                 T: float = 300.0, n_jobs: int = 8, nx: int = 150, pl_alpha_file=None):
+        self.pl_alpha_file = None if pl_alpha_file is None else str(pl_alpha_file)
+        self.prior, self.constants, self.Eg, self.alpha, self.d_cm, self.mu = prior, constants, float(Eg), \
+            float(alpha), float(d_cm), float(mu)
+        self.T, self.n_jobs, self.nx = float(T), int(n_jobs), int(nx)
+        self.terms = [(clip_top(t.surrogate.qfls_used, t.surrogate.npulse, constants, Eg), float(t.surrogate.npulse))
+                      for t in log_post.trpl_terms]
+        self.n_solves, self.n_calls, self.time_dd_s, self.cache = 0, 0, 0.0, {}
+
+    def _phys(self, th):
+        p = self.prior.to_physical(np.asarray(th, float)[None]).iloc[0]
+        K = self.prior.n_traps
+        return {"krad": float(p["krad_cm3s"]), "Et": [float(p[f"Et_{k}_eV"]) for k in range(1, K + 1)],
+                "Nt": [float(p[f"Nt_{k}_cm-3"]) for k in range(1, K + 1)],
+                "taun": [float(p[f"tau_n_{k}_s"]) for k in range(1, K + 1)],
+                "taup": [float(p[f"tau_p_{k}_s"]) for k in range(1, K + 1)]}
+
+    def warm_up(self) -> float:
+        return 0.0
+
+    def __call__(self, theta):
+        from joblib import Parallel, delayed
+        theta = np.atleast_2d(np.asarray(theta, np.float64))
+        t0 = time.perf_counter()
+        ys = []
+        for qfls, npulse in self.terms:
+            rows = Parallel(n_jobs=self.n_jobs)(delayed(_dd_row)(self._phys(th), qfls, npulse, self.alpha, self.d_cm,
+                                                                 self.mu, self.Eg, self.constants, self.T, self.nx,
+                                                                 self.pl_alpha_file)
+                                                for th in theta)
+            ys.append(np.asarray(rows, np.float64))
+        for i, th in enumerate(theta):
+            self.cache[th.tobytes()] = [y[i] for y in ys]
+        self.time_dd_s += time.perf_counter() - t0
+        self.n_solves += len(theta) * len(self.terms)
+        self.n_calls += 1
+        return ys
+
+    def curves_for(self, theta):
+        """Cached DD curves [y (B, n_k) per tr-PL term] for rows of theta that were simulated before."""
+        theta = np.atleast_2d(np.asarray(theta, np.float64))
+        return [np.array([self.cache[th.tobytes()][k] for th in theta]) for k in range(len(self.terms))]
+
+    @property
+    def info(self) -> dict:
+        return {"model": "1D drift-diffusion (model-error-analysis/dd_model.py, MATLAB pdex1_sproul port), "
+                         "exp(-alpha x) start profile, zero surface recombination, spectral PL, nominal QFLS axis",
+                "alpha_cm": self.alpha, "d_cm": self.d_cm, "pl_alpha_file": self.pl_alpha_file, "mu_cm2Vs": self.mu, "nx": self.nx,
+                "n_solves": self.n_solves, "n_calls": self.n_calls, "n_jobs": self.n_jobs, "time_ode_s": self.time_dd_s,
+                "npulse_cm3": [n for _, n in self.terms], "T_K": self.T, "Eg_eV": self.Eg}
 
 
 def simulate_mode_data(log_post, prior, n: int, rng, max_tries: int = 200, trpl_model=None, redraw_rng=None,

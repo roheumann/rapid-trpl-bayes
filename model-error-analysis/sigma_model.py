@@ -158,6 +158,9 @@ def physical_traps(theta, prior) -> dict:
             "taup": [float(phys[f"tau_p_{k}_s"]) for k in range(1, K + 1)]}
 
 
+PL_ALPHA_FILE = None   # --pl-alpha-file (25/11/2026): alpha(E) table of the film for the PL emission weighting, full range
+
+
 def dd_log10_tau(par: dict, alpha: float, cfg: dict, constants: dict, qfls_points, mu: float = 1.0) -> tuple:
     """
     DD log10 tau_diff at the QFLS points + the raw DD curve, on the nominal (data) calibration of the QFLS axis,
@@ -170,7 +173,9 @@ def dd_log10_tau(par: dict, alpha: float, cfg: dict, constants: dict, qfls_point
     res = dd_model.simulate_dd(par["Et"], par["Nt"], par["taun"], par["taup"], par["krad"],
                                cfg["physics"]["npulse_cm3"], alpha, d=cfg["physics"]["thickness_nm"] * 1e-7, mu=mu,
                                Eg=cfg["physics"]["Eg_eV"], Nc=constants["Nc"], Nv=constants["Nv"],
-                               T=cfg["physics"]["T_K"])
+                               T=cfg["physics"]["T_K"],
+                               **({} if PL_ALPHA_FILE is None else
+                                  {"alpha_file": PL_ALPHA_FILE, "E_grid": np.loadtxt(PL_ALPHA_FILE)[:, 0]}))
     cap = float(constants.get("PL_DECAY_MAGNITUDE", 12.0))
     y = dd_model.log10_tau_on_qfls(res, qfls_points, pl_decay_magnitude=cap, vt=constants["Vt"])
     q_full = dd_model.nominal_qfls(res, constants["Vt"])
@@ -231,7 +236,13 @@ def main():
     ap.add_argument("--npulse", type=float, default=None,
                     help="override n_pulse [cm^-3] of the run (e.g. the absorbed density); the data QFLS points of the run "
                          "are shifted by 2 Vt ln(n_new/n_run), exactly as the preprocessing would place them")
+    ap.add_argument("--pl-alpha-file", default=None,
+                    help="alpha(E) table (E_eV alpha_cm; model-error-analysis/pl_alpha_table.py) for the PL emission "
+                         "weighting of the DD model over the table's full energy range (default: the MATLAB "
+                         "alpha_vs_E_SSPL.dat on 1.51-1.79 eV)")
     a = ap.parse_args()
+    global PL_ALPHA_FILE
+    PL_ALPHA_FILE = a.pl_alpha_file
     out = Path(a.out); out.mkdir(parents=True, exist_ok=True)
     fig_dir = out / "figures"; fig_dir.mkdir(exist_ok=True)
     import matplotlib
@@ -249,7 +260,8 @@ def main():
     summary = {"date": time.strftime("%Y-%m-%d %H:%M"), "best_fit": str(a.best_fit), "wavelength_nm": a.wavelength_nm,
                "E_laser_eV": E_las, "thickness_cm": d_cm, "mu_cm2_Vs": 1.0,
                "constants": {k: float(C[k]) for k in ("Nc", "Nv", "Vt", "tmin", "tmax") if k in C},
-               "note": "sigma_model = RMSE(log10 tau_diff DD - 0D) at the measured QFLS points; whole-curve error"}
+               "note": "sigma_model = RMSE(log10 tau_diff DD - 0D) at the measured QFLS points; whole-curve error",
+               "pl_alpha_file": a.pl_alpha_file or "dd_model.ALPHA_FILE (MATLAB alpha_vs_E_SSPL.dat, 1.51-1.79 eV)"}
 
     # ── 1. alpha(E) ──────────────────────────────────────────────────────────
     if a.dd_only:

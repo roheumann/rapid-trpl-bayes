@@ -9,8 +9,9 @@ on the measured QFLS points and with the QFLS calibration of the data (μ = 1 cm
 | file | content |
 |---|---|
 | `dd_model.py` | drift-diffusion tr-PL model: Python port of the MATLAB model `pdex1_sproul_Chris_frequency.m` (slab, no Poisson equation) |
-| `sigma_model.py` | σ_model at a best fit (`--best-fit <run>/6_best_fit.json`, `--alpha` [1/cm], `--wavelength-nm`, `--dd-only`); also writes the DD and 0D curves |
+| `sigma_model.py` | σ_model at a best fit (`--best-fit <run>/6_best_fit.json`, `--alpha` [1/cm], `--wavelength-nm`, `--dd-only`, `--pl-alpha-file`); also writes the DD and 0D curves |
 | `alpha_spectrum.py` | α(E) from the measured absorptance (`data/85-15_film/absorptance.dat`), with and without reflection correction |
+| `pl_alpha_table.py` | α(E) table of a film over the full range of its absorptance file (reflection-corrected), for the PL emission weighting of `dd_model.py` (`sigma_model.py --pl-alpha-file`) and α at the excitation wavelength |
 | `validate_dd_1trap.py` | validation of `dd_model.py`: 0D limit and the MATLAB results in `simulation_results-*/` |
 | `pdex1_sproul_Chris_frequency.m` | MATLAB drift-diffusion model (reference) |
 | `homoskedastic_sigma_derivative_alpha.m`, `derivative_analysis_output/`, `alpha_vs_E_SSPL.dat` | the σ_model estimate of the original submission (five scenarios, α = 1e4–1e6 /cm), for comparison |

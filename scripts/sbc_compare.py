@@ -76,6 +76,12 @@ def variant_table(res, prefix: str) -> pd.DataFrame:
 
 
 def main(a):
+    global COLORS
+    for key, spec in (("A", a.variant_a), ("B", a.variant_b)):  # 25/11/2026: compare any two SBC variants (e.g. ODE vs DD)
+        if spec:
+            folder, label = spec.split("=", 1)
+            VARIANTS[key] = (folder, label)
+    COLORS = {VARIANTS["A"][1]: "C0", VARIANTS["B"][1]: "C3"}
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -103,7 +109,8 @@ def main(a):
         derived = list(first.ranks_derived.columns)
         # ---- subsets: all data sets, and (if some exceed it) only data sets with max R-hat <= 1.01
         subsets = {"all": {lab: r for lab, r in runs.items()}}
-        if any((r.diagnostics.max_r_hat > RHAT).any() for r in runs.values()):
+        if any((r.diagnostics.max_r_hat > RHAT).any() for r in runs.values()) and \
+                all((r.diagnostics.max_r_hat <= RHAT).sum() >= 10 for r in runs.values()):   # (empty subset: skipped)
             subsets[f"max_r_hat<={RHAT}"] = {lab: sbc.subset(r, r.diagnostics.max_r_hat <= RHAT) for lab, r in runs.items()}
         for sub, rr in subsets.items():
             tabs = [variant_table(r, v) for v in VARIANTS for lab, r in rr.items() if lab == VARIANTS[v][1]]
@@ -282,6 +289,10 @@ if __name__ == "__main__":
     p.add_argument("--out", default="results/sbc_1trap_B2nf")
     p.add_argument("--csv", default="results/sbc_1trap_B2nf_summary.csv")
     p.add_argument("--status", default=None)
+    p.add_argument("--variant-a", default=None, metavar="FOLDER=LABEL",
+                   help="SBC folder and label of variant A (default sbc_smc=A: NN data), e.g. sbc_smc_odedata=B: ODE data")
+    p.add_argument("--variant-b", default=None, metavar="FOLDER=LABEL",
+                   help="SBC folder and label of variant B (default sbc_smc_odedata=B: ODE data), e.g. sbc_smc_dddata=C: DD data")
     p.add_argument("--run", action="append", metavar="MODE=PATH",
                    help="run folder of MODE instead of <base>_<mode> (repeatable), e.g. trpl=results/.../2trap_85-15_trpl")
     main(p.parse_args())
