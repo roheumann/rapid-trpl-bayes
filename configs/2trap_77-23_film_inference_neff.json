@@ -1,0 +1,222 @@
+{
+  "_comment": "77:23 film, 2 traps, joint Bayesian inference with tempered SMC = the MAIN inference (N_eff likelihood). As configs/2trap_77-23_film_inference.json, with every curve's sigma divided by the square root of its effective number of independent points: log L = sum_c [-N_eff,c MSE_c/(2 sigma_c^2) - ln(sigma_c/sqrt(N_eff,c)) - ln sqrt(2 pi)]. N_eff,tr = 2.736, N_eff,ss = 4.082 (n_eff_info) -> sigma_trPL = 0.2436/sqrt(2.736) = 0.1473 dec, sigma_ssPL = 2.0214/sqrt(4.082) = 1.0005 meV. Made with scripts/make_neff_inference_configs.py. SMC settings of the publication: smc.ipynb SMC=dict(n_particles=131072, n_islands=4, ess_target=0.7, target_accept=0.25, p_move=0.99, min_mh=20, max_mh=200).",
+  "run_name": "2trap_77-23_film",
+  "output_dir": "results/2trap_77-23_film_neff",
+  "mode": "joint",
+  "physics": {
+    "Eg_eV": 1.67,
+    "npulse_cm3": 8.83848398364294e+16,
+    "T_K": 300,
+    "thickness_nm": 1000,
+    "npulse_info": {
+      "fluence_uJ_cm2": 4.46,
+      "laser_nm": 514,
+      "E_photon_eV": 2.4121439299610894,
+      "npulse_incident_cm3": 1.1540410224419754e+17,
+      "absorptance_514nm": 0.7658726,
+      "note": "absorbed density = fluence / E_ph / d x A(514 nm)"
+    }
+  },
+  "nn": {
+    "dir": "networks/2trap",
+    "stem": "2trap_training"
+  },
+  "prior": {
+    "order_traps": true,
+    "photodoping_traps": [],
+    "bounds_override": {
+      "Et_rel_1": [
+        0.5,
+        0.98
+      ],
+      "Et_rel_2": [
+        0.5,
+        0.98
+      ]
+    },
+    "fixed": {
+      "log10_krad": -10.172876379597257
+    }
+  },
+  "trpl": {
+    "path": "data/77-23_film/trpl_transient.dat",
+    "format": "raw",
+    "preprocess": true,
+    "spline_knots": 5,
+    "spline_points": 256,
+    "qfls_window": null,
+    "sigma": 0.1264696145888007,
+    "interp_space": "log10",
+    "skiprows": "auto",
+    "points": "spline",
+    "sigma_source": "sigma_model 0.209172 / sqrt(N_eff,tr 2.7355) (make_neff_inference_configs.py)",
+    "sigma_nn": 0.07551484873913392,
+    "sigma_nn_source": "network test error 0.124897 / sqrt(N_eff,tr 2.7355)"
+  },
+  "sspl": {
+    "use": true,
+    "path": "data/77-23_film/sspl_suns_qfls.dat",
+    "format": "suns_qfls_dat",
+    "mode": "qfls_vs_suns",
+    "plqy_in_percent": false,
+    "absorptance": 0.85,
+    "sigma": 0.0010004926861560443,
+    "n_sweep": [
+      100000000.0,
+      null,
+      160
+    ],
+    "voc_rad_V": 1.3435807592364977,
+    "sigma_info": "0.00202138 eV / sqrt(N_eff,ss 4.082); unscaled: same value as the 85:15 film: 0.033958 is the paper's sigma for log10 PLQY; converted to QFLS: 0.033958 x kT ln10 (kT = 0.025852 eV) = 0.0020214 eV (QFLS = Voc,rad + kT ln suns + kT ln PLQY)",
+    "offset_sigma_eV": null,
+    "voc_rad_info": {
+      "voc_rad_front_V": 1.3615,
+      "kT_eV": 0.025851999786,
+      "factor": 2.0,
+      "voc_rad_both_faces_V": 1.3435807592364977,
+      "krad_front_cm3s": 3.3581e-11,
+      "krad_both_faces_cm3s": 6.7162e-11,
+      "note": "film on glass, emission from both faces (p_e factor 2, Kirchartz et al., Adv. Energy Mater. 10, 1904134 (2020), Eq. 17): k_rad,ext = 2 x 3.3581e-11 cm^3/s, Voc,rad = 1.3615 V (front face, from the absorptance with an Urbach tail) - kT ln 2 = 1.34358 V; the ss-PL QFLS of data/77-23_film/sspl_suns_qfls.dat is built from the measured PLQY (data/77-23_film/sspl_suns_plqy.dat) with this Voc,rad"
+    }
+  },
+  "sigma_eff": false,
+  "start_point": {
+    "traps": [
+      {
+        "trap_type": "deep",
+        "qfls_window": [
+          1.07,
+          1.21
+        ],
+        "Ntrap": 1000000000000.0,
+        "taun_s": "first_tau_diff"
+      },
+      {
+        "trap_type": "shallow",
+        "qfls_window": [
+          1.37,
+          1.46
+        ],
+        "Et_eV": 1.52,
+        "photodoping": true,
+        "Nt_n1_factor": 10,
+        "krad_cm3s": "prior"
+      }
+    ]
+  },
+  "fit": {
+    "sigma0": 1.0,
+    "max_evals": 20000,
+    "tolfun": 1e-07,
+    "tolx": 1e-06,
+    "n_extra_sobol_starts": 31,
+    "n_polish": 3,
+    "ode_refine": true,
+    "ode_max_nfev": 60,
+    "n_jobs": 16
+  },
+  "nuts": {
+    "n_chains": 32,
+    "n_warmup": 1000,
+    "n_draws": 2000,
+    "metric": "dense",
+    "target_accept": 0.95,
+    "max_tree_depth": 10,
+    "init": "dispersed",
+    "seed": 0,
+    "run": false
+  },
+  "emcee": {
+    "run": false,
+    "n_walkers": 72,
+    "n_steps": 60000,
+    "moves": "stretch",
+    "burn_frac": 0.5,
+    "seed": 1
+  },
+  "sensitivity": {
+    "run": false,
+    "n_sobol_starts": 64,
+    "max_evals": 20000,
+    "n_chains_per_group": 16,
+    "n_warmup": 1000,
+    "n_draws": 1000,
+    "tol_neg_log_lik": 0.5
+  },
+  "profile": {
+    "run": false,
+    "param": "log10_Nt_2",
+    "n_grid": 40,
+    "n_random": 8,
+    "n_sweeps": 2,
+    "modes": [
+      "trpl",
+      "joint"
+    ],
+    "ode_check_endpoints": true
+  },
+  "ode": {
+    "check_best_fit": true,
+    "run_ode_fit": false,
+    "n_jobs": 16
+  },
+  "true_params": null,
+  "timing": {
+    "_comment": "timeit repeats (mean \u00b1 SD in 11_T8_timing_table.csv): 'repeats' for the short steps, 'repeats_long' for NUTS, emcee, grid and the ODE-only CMA-ES (each repeat is a full run)",
+    "repeats": 5,
+    "repeats_long": 3
+  },
+  "hardware": {
+    "cuda_device": "0",
+    "batch_size": 8192
+  },
+  "grid": {
+    "run": false,
+    "points_per_axis": 7,
+    "range": "window",
+    "halfwidth_log10": 2.0,
+    "halfwidth_Et_eV": 0.1
+  },
+  "t7_ode_reweight": {
+    "run": false,
+    "n_samples": 1000
+  },
+  "t9_trap_dynamics": {
+    "run": false,
+    "n_samples": 500,
+    "rel_tol": 0.001
+  },
+  "sigma_rule": "model_plus_nn",
+  "sigma_model_info": {
+    "method": "RMSE(log10 tau_diff, drift-diffusion (model-error-analysis/dd_model.py) - 0D rate equations) at the measured QFLS points",
+    "script": "model-error-analysis/sigma_model.py",
+    "best_fit": "results/2trap_77-23_film/2trap_77-23_film_fit_joint/6_best_fit.json",
+    "wavelength_nm": 514,
+    "alpha_514_cm": 38458.84453630559,
+    "alpha_choice": "reflection-corrected -ln(1 - A/A_max)/d",
+    "absorptance_file": "data/77-23_film/absorptance.dat",
+    "pl_alpha_file": "data/77-23_film/alpha_vs_E.dat (PL emission weighting, model-error-analysis/pl_alpha_table.py)",
+    "mu_cm2Vs": 1.0,
+    "thickness_nm": 1000,
+    "sigma_model": 0.2091724843751036,
+    "sigma_model_alpha_half": 0.08530438101038214,
+    "sigma_model_alpha_double": 0.3890565303917668,
+    "sigma_nn": 0.1248966288806383,
+    "sigma_trpl": 0.24362326679814647,
+    "sigma_trpl_neff": 0.14729920500238305
+  },
+  "n_eff_info": {
+    "rule": "Eq. 24 with sigma_c -> sigma_c / sqrt(N_eff,c): -N_eff,c MSE_c / (2 sigma_c^2) per curve",
+    "n_eff_trpl": 2.7355,
+    "n_eff_sspl": 4.08197,
+    "n_eff_trpl_source": "scripts/residual_correlation_neff.py: combined residual (measured + 1D-0D + network - rate equations), uncentred standard ACF, Geyer's initial positive sequence",
+    "n_eff_sspl_source": "scripts/sspl_neff_posterior.py: ss-PL residual over the SMC posterior of configs/2trap_77-23_film_inference.json (pooled ACF, uncentred)",
+    "sigma_model_unscaled": 0.2091724843751036,
+    "sigma_nn_unscaled": 0.1248966288806383,
+    "sigma_trpl_unscaled": 0.24362326679814647,
+    "sigma_sspl_unscaled": 0.0020213839939686716,
+    "sigma_trpl": 0.14729920500238305,
+    "sigma_sspl": 0.0010004926861560443,
+    "base_config": "configs/2trap_77-23_film_inference.json"
+  }
+}

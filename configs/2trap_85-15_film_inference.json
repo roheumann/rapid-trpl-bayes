@@ -1,17 +1,20 @@
 {
-  "_comment": "85:15 film, 2 traps, joint Bayesian inference (tr-PL + ss-PL) with tempered SMC. As configs/2trap_85-15_film_fit.json except the sigmas: sigma_trPL = sqrt(sigma_model^2 + sigma_nn^2) = sqrt(0.1450^2 + 0.1249^2) = 0.1913 dec (whole-curve error, log L = -MSE/(2 sigma^2)); sigma_nn = sqrt(test MSE of networks/2trap in log10 tau_diff); sigma_model = RMSE of log10 tau_diff between the drift-diffusion model and the 0D rate equations at the joint best fit (model-error-analysis/sigma_model.py, mu = 1 cm^2/Vs, reflection-corrected alpha(630 nm) = 5.07e4 /cm from data/85-15_film/absorptance.dat); sigma_ssPL = 0.0020214 eV.",
+  "_comment": "85:15 film, 2 traps, joint Bayesian inference (tr-PL + ss-PL) with tempered SMC at the curve level (N_eff = 1; the main inference is configs/2trap_85-15_film_inference_neff.json). As configs/2trap_85-15_film_fit.json except the sigmas: sigma_trPL = sqrt(sigma_model^2 + sigma_nn^2) = sqrt(0.2153^2 + 0.1249^2) = 0.2489 dec (whole-curve error, log L = -MSE/(2 sigma^2)); sigma_nn = sqrt(test MSE of networks/2trap in log10 tau_diff); sigma_model = RMSE of log10 tau_diff between the drift-diffusion model and the 0D rate equations at the best fit of configs/2trap_85-15_film_fit.json (model-error-analysis/sigma_model.py, mu = 1 cm^2/Vs, reflection-corrected alpha(512 nm) = 7.838e4 /cm from data/85-15_film/absorptance.dat, PL emission weighting with data/85-15_film/alpha_vs_E.dat); sigma_ssPL = 0.0020214 eV.",
   "run_name": "2trap_85-15_film",
   "output_dir": "results/2trap_85-15_film",
   "mode": "joint",
   "physics": {
     "Eg_eV": 1.625,
-    "npulse_cm3": 1.1299867915060214e+17,
+    "npulse_cm3": 1.24e+17,
     "T_K": 300,
     "thickness_nm": 450,
     "npulse_info": {
       "npulse_incident_cm3": 1.6e+17,
-      "absorptance_630nm": 0.7062417446912634,
-      "note": "absorbed excitation density = incident photons/d (1.6e17) x measured A(630 nm)"
+      "excitation_wavelength_nm": 512.0,
+      "absorptance_512nm": 0.7636007578056738,
+      "absorptance_max_above_1p8eV": 0.78672524,
+      "alpha_512nm_reflection_corrected_cm": 78377.49272568322,
+      "note": "absorbed excitation density at the 512 nm excitation: 1.24e17 cm^-3 (incident photons/d = 1.6e17 cm^-3; 1.6e17 x A(512 nm) = 1.222e17 cm^-3)"
     }
   },
   "nn": {
@@ -42,10 +45,11 @@
     "spline_knots": 5,
     "spline_points": 256,
     "qfls_window": null,
-    "sigma": 0.1449558888423524,
+    "sigma": 0.21531675444117862,
     "interp_space": "log10",
     "skiprows": 1,
-    "points": "raw"
+    "points": "raw",
+    "sigma_source": "sigma_model at the best fit of configs/2trap_85-15_film_fit.json (sigma_nn of networks/2trap is added by sigma_rule model_plus_nn)"
   },
   "sspl": {
     "use": true,
@@ -194,15 +198,19 @@
   "sigma_model_info": {
     "method": "RMSE(log10 tau_diff, drift-diffusion (model-error-analysis/dd_model.py) - 0D rate equations) at the measured QFLS points",
     "script": "model-error-analysis/sigma_model.py",
-    "alpha_630_cm": 50662.820622754065,
+    "best_fit": "results/2trap_85-15_film/2trap_85-15_film_fit_joint/6_best_fit.json",
+    "wavelength_nm": 512,
+    "alpha_cm": 78377.5,
     "alpha_choice": "reflection-corrected -ln(1 - A/A_max)/d",
-    "alpha_630_plain_formula_cm": 27222.215877596358,
-    "sigma_model_plain_formula": 0.06070738815522888,
     "absorptance_file": "data/85-15_film/absorptance.dat",
+    "pl_alpha_file": "data/85-15_film/alpha_vs_E.dat (PL emission weighting, model-error-analysis/pl_alpha_table.py)",
     "thickness_nm": 450,
     "mu_cm2Vs": 1.0,
-    "npulse_cm3": 1.1299867915060214e+17,
-    "sigma_model": 0.1449558888423524,
-    "best_fit": "joint best fit of the 85:15 film (2 traps, absorbed n_pulse)"
+    "npulse_cm3": 1.24e+17,
+    "sigma_model": 0.21531675444117862,
+    "sigma_model_alpha_half": 0.08959282973449256,
+    "sigma_model_alpha_double": 0.407962853773463,
+    "sigma_nn": 0.1248966288806383,
+    "sigma_trpl": 0.24891860647374414
   }
 }

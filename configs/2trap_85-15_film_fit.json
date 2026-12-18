@@ -1,17 +1,20 @@
 {
-  "_comment": "85:15 film, 2 traps, joint fit (tr-PL + ss-PL) = the reported best fit. Network networks/2trap; E_g 1.625 eV; n_pulse = absorbed density 1.130e17 cm^-3; k_rad fixed at k_rad,ext = 4.793e-11 cm^3/s; Voc,rad 1.333 V; E_t/E_g of both traps in [0.5, 0.98]; the 90 raw tr-PL points (no spline). sigma_trPL = 0.03227 dec (GaAs wafer reference), sigma_rule null (no sigma_nn / sigma_model term), sigma_ssPL = 0.0020214 eV. Start = trap parameters of the original submission + 31 CMA-ES starts. Fit only.",
+  "_comment": "85:15 film, 2 traps, joint fit (tr-PL + ss-PL) = the reported best fit. Network networks/2trap; E_g 1.625 eV; n_pulse = absorbed density 1.24e17 cm^-3 (512 nm excitation); k_rad fixed at k_rad,ext = 4.793e-11 cm^3/s; Voc,rad 1.333 V; E_t/E_g of both traps in [0.5, 0.98]; the 90 raw tr-PL points (no spline). sigma_trPL = 0.03227 dec (GaAs wafer reference), sigma_rule null (no sigma_nn / sigma_model term), sigma_ssPL = 0.0020214 eV. Start = trap parameters of the original submission + 31 CMA-ES starts. Fit only.",
   "run_name": "2trap_85-15_film_fit",
   "output_dir": "results/2trap_85-15_film",
   "mode": "joint",
   "physics": {
     "Eg_eV": 1.625,
-    "npulse_cm3": 1.1299867915060214e+17,
+    "npulse_cm3": 1.24e+17,
     "T_K": 300,
     "thickness_nm": 450,
     "npulse_info": {
       "npulse_incident_cm3": 1.6e+17,
-      "absorptance_630nm": 0.7062417446912634,
-      "note": "absorbed excitation density = incident photons/d (1.6e17) x measured A(630 nm)"
+      "excitation_wavelength_nm": 512.0,
+      "absorptance_512nm": 0.7636007578056738,
+      "absorptance_max_above_1p8eV": 0.78672524,
+      "alpha_512nm_reflection_corrected_cm": 78377.49272568322,
+      "note": "absorbed excitation density at the 512 nm excitation: 1.24e17 cm^-3 (incident photons/d = 1.6e17 cm^-3; 1.6e17 x A(512 nm) = 1.222e17 cm^-3)"
     }
   },
   "nn": {

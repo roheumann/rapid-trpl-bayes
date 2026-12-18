@@ -21,10 +21,16 @@ Values used in the publication:
 
 | film | best fit | α | σ_model |
 |---|---|---|---|
-| 85:15 | 2-trap joint fit | 5.07e4 /cm at 630 nm (reflection-corrected, from `data/85-15_film/absorptance.dat`) | 0.145 dec |
-| 77:23 | `configs/2trap_77-23_film_fit.json` | 61624 /cm at 514 nm | 0.353 dec |
+| 85:15 | `configs/2trap_85-15_film_fit.json` | 7.838e4 /cm at 512 nm (reflection-corrected, from `data/85-15_film/absorptance.dat`) | 0.215 dec (α/2: 0.090, 2α: 0.408) |
+| 77:23 | `configs/2trap_77-23_film_fit.json` | 3.846e4 /cm at 514 nm (reflection-corrected, from `data/77-23_film/absorptance.dat`) | 0.209 dec (α/2: 0.085, 2α: 0.389) |
+
+Both with the PL emission weighting over the film's own α(E) (`--pl-alpha-file data/<film>/alpha_vs_E.dat`, made by
+`pl_alpha_table.py`).
 
 ```bash
+python model-error-analysis/pl_alpha_table.py --absorptance data/77-23_film/absorptance.dat --d-nm 1000 --wavelength-nm 514 \
+    --name 77-23 --out results/2trap_77-23_film/alpha        # = data/77-23_film/alpha_vs_E.dat
 python model-error-analysis/sigma_model.py --best-fit results/2trap_77-23_film/2trap_77-23_film_fit_joint/6_best_fit.json \
-    --dd-only --alpha 61624.1675 --wavelength-nm 514 --no-robustness --out results/2trap_77-23_film/sigma_model
+    --dd-only --alpha 38458.84 --wavelength-nm 514 --pl-alpha-file data/77-23_film/alpha_vs_E.dat \
+    --out results/2trap_77-23_film/sigma_model
 ```

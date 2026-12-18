@@ -63,13 +63,26 @@ TensorFlow runs on the CPU.
 | `configs/1trap_85-15_film_fit.json` | 85:15 film, 1-trap joint fit. Its best fit is the ground truth of the synthetic case |
 | `configs/1trap_synthetic_inference.json` | synthetic 1-trap case (noise-free data in `data/synthetic_1trap/`): fit + posterior in the modes `trpl`, `sspl`, `joint` |
 | `configs/2trap_85-15_film_fit.json` | 85:15 film, 2 traps, joint fit (reported best fit; σ_trPL = instrument noise of a GaAs reference) |
-| `configs/2trap_85-15_film_inference.json` | 85:15 film, 2 traps, joint posterior (σ_trPL = √(σ_model² + σ_nn²) = 0.191 dec) |
+| `configs/2trap_85-15_film_inference_neff.json` | **85:15 film, 2 traps, joint posterior (main result)**: N_eff likelihood, σ_trPL = 0.249/√1.82 = 0.185 dec, σ_ssPL = 2.02/√4.11 = 0.997 meV |
+| `configs/2trap_85-15_film_inference.json` | 85:15 film, the same posterior at the curve level (N_eff = 1, σ_trPL = √(σ_model² + σ_nn²) = 0.249 dec, σ_ssPL = 2.02 meV); conservative comparison, input of the N_eff estimate |
 | `configs/2trap_77-23_film_fit.json` | 77:23 film (PI-treated), 2 traps, joint fit (reported best fit) |
-| `configs/2trap_77-23_film_inference.json` | 77:23 film, 2 traps, joint posterior (σ_trPL = 0.374 dec) |
+| `configs/2trap_77-23_film_inference_neff.json` | **77:23 film, 2 traps, joint posterior (main result)**: σ_trPL = 0.244/√2.74 = 0.147 dec, σ_ssPL = 2.02/√4.08 = 1.000 meV |
+| `configs/2trap_77-23_film_inference.json` | 77:23 film at the curve level (N_eff = 1, σ_trPL = 0.244 dec, σ_ssPL = 2.02 meV) |
 
 Each config holds the film parameters (E_g, thickness, absorbed excitation density n_pulse, fixed k_rad, Voc,rad),
 the network, the prior bounds, the data files, the σ of both data sets and the settings of every step. The
 `_comment` field of each config says how its values were obtained.
+
+Film parameters of the 2-trap analyses (details in `data/README.md`):
+
+| | 85:15 film | 77:23 film |
+|---|---|---|
+| E_g, thickness | 1.625 eV, 450 nm | 1.67 eV, 1000 nm |
+| excitation, absorbed n_pulse | 512 nm, 1.24e17 cm⁻³ | 514 nm (4.46 µJ/cm²), 8.838e16 cm⁻³ |
+| α at the laser (reflection-corrected) | 7.838e4 cm⁻¹ | 3.846e4 cm⁻¹ |
+| k_rad,ext (fixed), Voc,rad | 4.793e-11 cm³/s, 1.333 V | 6.716e-11 cm³/s, 1.3436 V (emission from both faces) |
+| σ_model (drift-diffusion vs 0D), σ_nn | 0.215 dec, 0.125 dec | 0.209 dec, 0.125 dec |
+| N_eff tr-PL / ss-PL | 1.82 / 4.11 | 2.74 / 4.08 |
 
 ### Likelihood
 
@@ -78,6 +91,13 @@ log L = Σ_d [−MSE_d / (2σ_d²) − log(σ_d √(2π))], where d is the tr-PL
 σ_trPL = √(σ_model² + σ_nn²). σ_nn is the test error of the network, and σ_model is the RMSE between the drift-diffusion
 model and the 0D rate equations at the best fit (`model-error-analysis/`). The prior is uniform on the training box of
 the network, with E_t,1 < E_t,2 and the bounds of `prior.bounds_override`.
+
+The main inference of the measured films (`*_inference_neff.json`) counts each curve as N_eff independent points instead of
+one: σ_d → σ_d/√N_eff,d, i.e. log L = Σ_d [−N_eff,d MSE_d / (2σ_d²) − log(σ_d/√N_eff,d) − ½ log 2π]. N_eff follows from the
+autocorrelation of the residuals along the QFLS axis (standard ACF, Geyer's initial positive sequence): for tr-PL from the
+sum of the measured residual, the drift-diffusion − 0D difference and the network − rate-equation difference
+(`scripts/residual_correlation_neff.py`), for ss-PL from the residual over the posterior of the curve-level run
+(`scripts/sspl_neff_posterior.py`). The 1-trap synthetic case stays at the curve level.
 
 ---
 
@@ -90,35 +110,58 @@ Headless, `scripts/run_notebook.py NOTEBOOK OUT [KEY=VALUE ...]` executes a note
 the commands of the publication's runs (`QUICK=True` gives a fast smoke test; drop `CUDA_DEVICE` without a GPU):
 
 **1. Fit and posterior of a measured film** (example: 77:23 film; the 85:15 film works the same with
-`2trap_85-15_film_*` and `results/2trap_85-15_film/2trap_85-15_film_*`)
+`2trap_85-15_film_*`, `results/2trap_85-15_film*/2trap_85-15_film_*` and the values of the table below)
 
 ```bash
-# reported best fit (σ_trPL = GaAs instrument noise)
-python scripts/run_notebook.py main.ipynb results/2trap_77-23_film/main_fit.ipynb \
+F=results/2trap_77-23_film; FN=results/2trap_77-23_film_neff
+FIT=$F/2trap_77-23_film_fit_joint; RB=$F/2trap_77-23_film_joint; RN=$FN/2trap_77-23_film_joint
+
+# reported best fit (σ_trPL = GaAs instrument noise) and its raw tr-PL points
+python scripts/run_notebook.py main.ipynb $F/main_fit.ipynb \
     'CONFIG_PATH="configs/2trap_77-23_film_fit.json"' 'MODE="joint"' 'NO_TIMING=True'
+python scripts/raw_trpl_points.py $FIT
 
-# σ_model at that best fit (drift-diffusion vs rate equations); the value is already in the inference config
-python model-error-analysis/sigma_model.py --best-fit results/2trap_77-23_film/2trap_77-23_film_fit_joint/6_best_fit.json \
-    --dd-only --alpha 61624.1675 --wavelength-nm 514 --no-robustness --out results/2trap_77-23_film/sigma_model
+# σ_model at that best fit (drift-diffusion vs rate equations); the value is already in the inference configs
+python model-error-analysis/sigma_model.py --best-fit $FIT/6_best_fit.json --dd-only --alpha 38458.84 --wavelength-nm 514 \
+    --pl-alpha-file data/77-23_film/alpha_vs_E.dat --out $F/sigma_model
 
-# fit at the inference σ, then the posterior (tempered SMC), posterior predictive checks and log Z
-python scripts/run_notebook.py main.ipynb results/2trap_77-23_film/main.ipynb \
+# curve-level posterior (N_eff = 1): fit at the inference σ, tempered SMC
+python scripts/run_notebook.py main.ipynb $F/main.ipynb \
     'CONFIG_PATH="configs/2trap_77-23_film_inference.json"' 'MODE="joint"' 'NO_TIMING=True'
-RUN=results/2trap_77-23_film/2trap_77-23_film_joint
-python scripts/run_notebook.py smc.ipynb $RUN/smc.ipynb "RUN_IN=\"$RUN\"" 'TIMING_CONFIG=None' 'SMC_REPEATS=1' \
+python scripts/run_notebook.py smc.ipynb $RB/smc.ipynb "RUN_IN=\"$RB\"" 'TIMING_CONFIG=None' 'SMC_REPEATS=1' \
     'NUTS_REFERENCE=None' 'RUN_AMIS=False' 'RUN_CYL_IS=False' 'OUT_TAG="smc"'
-python scripts/run_notebook.py ppc.ipynb $RUN/ppc.ipynb "RUN_IN=\"$RUN\"" 'SMC_DIR="smc"' 'N_DRAWS=2000' 'N_ODE=300'
-python scripts/collect_log_evidence.py $RUN --out results/2trap_77-23_film/log_evidence_summary.csv
 
-# corner figure: posterior (SMC) + slices through the reported best fit
-FIT=results/2trap_77-23_film/2trap_77-23_film_fit_joint
-python scripts/paper_slices.py $FIT --mode joint --n 100 --repeats 1 --sigma-trpl 0.3743 --sigma-sspl 0.0020214 \
-    --out-tag slices_joint
-python scripts/modes_corner.py results/2trap_77-23_film/2trap_77-23_film --modes joint --smc smc --draws 2000 \
-    --best-fit-run $FIT --slice-file $FIT/slices_joint/slices_joint.h5 \
-    --slice-panel log10_n1_1__log10_taup_1,log10_n1_2__log10_taup_2 --tau0-full
-python scripts/render_corner_modes.py results/2trap_77-23_film/2trap_77-23_film_joint/corner_modes/corner_modes.h5
+# N_eff of both terms (the values are already in configs/2trap_77-23_film_inference_neff.json; --out writes a copy)
+python scripts/residual_correlation_neff.py --out $F/neff --n-surrogate 5000 \
+    --film "77-23:$FIT:$RB:$F/sigma_model/dd_vs_0d_best_fit_data_points.csv:$FIT/trpl_raw_points.csv"
+python scripts/sspl_neff_posterior.py --film "77-23:$FIT:$RB" --out $F/neff/sspl_posterior --n-draws 4000
+python scripts/make_neff_inference_configs.py configs/2trap_77-23_film_inference.json --film 77-23 \
+    --neff-trpl-csv $F/neff/neff_summary.csv --neff-sspl-csv $F/neff/sspl_posterior/neff_sspl_posterior.csv \
+    --out $F/neff/2trap_77-23_film_inference_neff.json
+
+# main posterior (N_eff likelihood): fit, tempered SMC with the larger population it needs, PPC, log Z, intervals
+python scripts/run_notebook.py main.ipynb $FN/main.ipynb \
+    'CONFIG_PATH="configs/2trap_77-23_film_inference_neff.json"' 'MODE="joint"' 'NO_TIMING=True'
+python scripts/run_notebook.py smc.ipynb $RN/smc.ipynb "RUN_IN=\"$RN\"" 'TIMING_CONFIG=None' 'SMC_REPEATS=1' \
+    'NUTS_REFERENCE=None' 'RUN_AMIS=False' 'RUN_CYL_IS=False' 'OUT_TAG="smc"' \
+    'SMC=dict(n_particles=131072, n_islands=4, ess_target=0.7, target_accept=0.25, p_move=0.99, min_mh=20, max_mh=200)'
+python scripts/run_notebook.py ppc.ipynb $RN/ppc.ipynb "RUN_IN=\"$RN\"" 'SMC_DIR="smc"' 'N_DRAWS=2000' 'N_ODE=300'
+python scripts/collect_log_evidence.py $RN --out $FN/log_evidence_summary.csv
+
+# corner figure: posterior (SMC, GetDist densities) + slices through the reported best fit at the N_eff σ + prior marginals
+python scripts/paper_slices.py $FIT --mode joint --n 100 --repeats 1 --sigma-trpl 0.14730 --sigma-sspl 0.0010005 \
+    --out-tag slices_joint_neff --no-t8
+python scripts/modes_corner.py $FN/2trap_77-23_film --modes joint --smc smc --draws 2000 --best-fit-run $FIT \
+    --slice-file $FIT/slices_joint_neff/slices_joint_neff.h5 \
+    --slice-panel log10_taup_1__log10_taun_1,log10_n1_2__log10_taup_2 --tau0-full --getdist --out-name corner_modes_getdist
+python scripts/getdist_intervals.py $RN
+python scripts/prior_marginals.py $RN --name 77-23 --out $FN/prior_marginals
+python scripts/add_prior_to_corner_h5.py $RN/corner_modes_getdist/corner_modes.h5 --prior-dir $FN/prior_marginals/77-23
+python scripts/render_corner_modes.py $RN/corner_modes_getdist/corner_modes.h5
 ```
+
+Values of the 85:15 film for these commands: `--alpha 78377.5 --wavelength-nm 512 --pl-alpha-file data/85-15_film/alpha_vs_E.dat`,
+film label `85-15`, slices at `--sigma-trpl 0.18453 --sigma-sspl 0.00099685`, corner panel `log10_n1_1__log10_taup_1`.
 
 **2. Synthetic 1-trap case**
 
